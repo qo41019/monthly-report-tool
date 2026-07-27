@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>醫院月報表產生器</title>
+<style>
+  :root { --blue:#1F497D; --red:#C0504D; --yellow:#d9a400; --line:#e2e5ea; }
+  * { box-sizing:border-box; }
+  body { font-family:"Microsoft JhengHei","PingFang TC",sans-serif; margin:0; background:#f4f6f9; color:#222; }
+  header { background:var(--blue); color:#fff; padding:20px 28px; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:6px 0 0; font-size:13px; opacity:.85; }
+  .wrap { max-width:900px; margin:24px auto; padding:0 20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:22px 24px; margin-bottom:20px; }
+  .card h2 { margin:0 0 4px; font-size:16px; color:var(--blue); }
+  .card .sub { font-size:12px; color:#777; margin-bottom:16px; }
+  .filerow { display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px dashed var(--line); }
+  .filerow:last-child { border-bottom:none; }
+  .filerow label { flex:0 0 260px; font-size:13.5px; }
+  .filerow .opt { color:#999; font-weight:normal; }
+  input[type=file] { font-size:12.5px; }
+  .btn { background:var(--blue); color:#fff; border:none; border-radius:8px; padding:12px 26px; font-size:15px; cursor:pointer; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .btn.sec { background:#fff; color:var(--blue); border:1.5px solid var(--blue); padding:10px 20px; font-size:14px; }
+  #result { display:none; }
+  .stats { display:flex; gap:14px; margin-bottom:16px; }
+  .stat { flex:1; border-radius:8px; padding:12px; text-align:center; color:#fff; }
+  .stat b { display:block; font-size:26px; }
+  .stat.r { background:var(--red); } .stat.y { background:var(--yellow); } .stat.n { background:#8a8f99; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th,td { border:1px solid var(--line); padding:6px 8px; text-align:center; }
+  th { background:#f0f2f6; }
+  tr.red td { background:#f9e6e5; } tr.yellow td { background:#fdf6d8; }
+  #log { background:#f7f8fa; border:1px solid var(--line); border-radius:6px; padding:10px 12px; font-size:12px; color:#555; margin-bottom:16px; font-family:monospace; }
+  #log .warn { color:#c0504d; }
+  #nfList { font-size:12px; color:#c0504d; margin-top:8px; }
+  .dl { display:flex; gap:12px; margin-bottom:16px; }
+  .note { font-size:12px; color:#888; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>醫院醫療品質指標 · 月報表產生器</h1>
+  <p>上傳系統下載的來源報表，一鍵產生 二(1) 月報 Excel 與 二(2) 摘要表 Word，格式與院內範本一致</p>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h2>步驟一 · 上傳來源檔</h2>
+    <div class="sub">來源檔即 TCPI／QIP 系統下載的原始報表；閾值、目標值等年度基準已內建於範本，無需上傳。</div>
+    <div class="filerow"><label>一(1) 個別群組報表（綜合）.xls</label><input type="file" id="f1" accept=".xls,.xlsx"></div>
+    <div class="filerow"><label>一(2) 個別群組報表（精神）.xls</label><input type="file" id="f2" accept=".xls,.xlsx"></div>
+    <div class="filerow"><label>一(3) 月指標_臨床指標.xlsx</label><input type="file" id="f3" accept=".xls,.xlsx"></div>
+    <div class="filerow"><label>一(4) 管制圖下載（綜合）<span class="opt">（選填 · SPC）</span></label><input type="file" id="f4" accept=".xls,.xlsx"></div>
+    <div class="filerow"><label>一(5) 管制圖下載（精神）<span class="opt">（選填 · SPC）</span></label><input type="file" id="f5" accept=".xls,.xlsx"></div>
+    <div style="margin-top:18px;"><button class="btn" id="genBtn">產生月報</button></div>
+  </div>
+
+  <div class="card" id="result">
+    <h2>產生結果</h2>
+    <div class="stats">
+      <div class="stat r">紅燈<b id="redCount">0</b>超過/未達閾值</div>
+      <div class="stat y">黃燈<b id="yellowCount">0</b>超過/未達目標值</div>
+      <div class="stat n">查無來源<b id="nfCount">0</b>維持範本值</div>
+    </div>
+    <div class="dl">
+      <button class="btn sec" id="dlXlsx">⬇ 下載 二(1) 月報 (Excel)</button>
+      <button class="btn sec" id="dlDocx">⬇ 下載 二(2) 摘要表 (Word)</button>
+    </div>
+    <div id="log"></div>
+    <table id="lightTable"></table>
+    <div id="nfList"></div>
+    <p class="note" style="margin-top:14px;">
+      提醒：SPC 圖欄（&gt;2σ/&gt;3σ）與摘要表備註之個案分佈，目前保留人工確認欄位；燈號、數值、上色、分組均已自動產生。
+    </p>
+  </div>
+
+  <p class="note">全部運算都在您的瀏覽器本機完成，來源資料不會上傳到任何伺服器。</p>
+</div>
+
+<!-- 本地函式庫（離線可用） -->
+<script src="lib/xlsx.full.min.js"></script>
+<script src="lib/pizzip.js"></script>
+<script src="lib/docxtemplater.js"></script>
+<script src="lib/FileSaver.min.js"></script>
+<!-- 內嵌模板與核心邏輯 -->
+<script src="templates.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
